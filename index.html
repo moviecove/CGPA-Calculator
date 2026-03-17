@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPA & CGPA Calculator</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',sans-serif;}
+body{background: linear-gradient(135deg,#0f172a,#020617);color:white;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:20px;}
+.container{width:100%;max-width:600px;background: rgba(255,255,255,0.05);backdrop-filter: blur(15px);padding:25px;border-radius:20px;box-shadow:0 0 25px rgba(0,0,0,0.5);}
+h1{text-align:center;color:#38bdf8;margin-bottom:20px;}
+.course{display:flex;gap:10px;margin-bottom:10px;}
+.course input{flex:1;padding:10px;border:none;border-radius:10px;outline:none;background:#1e293b;color:white;}
+button{width:100%;padding:12px;margin-top:15px;border:none;border-radius:10px;background:#38bdf8;color:black;font-weight:bold;cursor:pointer;transition:0.3s;}
+button:hover{background:#0ea5e9;}
+#result{text-align:center;margin-top:20px;font-size:18px;font-weight:bold;}
+.add-btn{background:#22c55e;margin-top:10px;}
+.semester-list{margin-top:20px;}
+.semester-item{padding:10px;background:#1e293b;margin:5px 0;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;}
+.semester-item:hover{background:#334155;}
+.delete-btn{background:#ef4444;padding:4px 8px;border-radius:6px;color:white;border:none;cursor:pointer;}
+@media(max-width:500px){.course{flex-direction:column;}}
+</style>
+</head>
+<body>
+
+<div class="container">
+<h1>GPA & CGPA Calculator</h1>
+
+<div id="courses">
+<div class="course">
+  <input type="text" placeholder="Course Name" class="courseName">
+  <input type="number" placeholder="Credit Hours" class="courseCredit">
+  <input type="number" placeholder="Score (0-100)" class="courseScore">
+</div>
+</div>
+
+<button class="add-btn" onclick="addCourse()">+ Add Course</button>
+<button onclick="calculateGPA()">Calculate GPA</button>
+
+<div id="result"></div>
+
+<h3>Saved Semesters</h3>
+<div id="semesterList" class="semester-list"></div>
+<button onclick="downloadGPA()">Download GPA Report (PDF)</button>
+
+</div>
+
+<script>
+// Helper: score to point & grade
+function getPoint(score){
+  if(score>=70) return 5;
+  if(score>=60) return 4;
+  if(score>=50) return 3;
+  if(score>=45) return 2;
+  if(score>=40) return 1;
+  return 0;
+}
+
+function getGrade(score){
+  if(score>=70) return 'A';
+  if(score>=60) return 'B';
+  if(score>=50) return 'C';
+  if(score>=45) return 'D';
+  if(score>=40) return 'E';
+  return 'F';
+}
+
+// Add new course row
+function addCourse(){
+  let div = document.createElement("div");
+  div.className = "course";
+  div.innerHTML = `
+    <input type="text" placeholder="Course Name" class="courseName">
+    <input type="number" placeholder="Credit Hours" class="courseCredit">
+    <input type="number" placeholder="Score (0-100)" class="courseScore">
+  `;
+  document.getElementById("courses").appendChild(div);
+}
+
+// Calculate GPA and save semester
+function calculateGPA(){
+  let names = document.querySelectorAll(".courseName");
+  let credits = document.querySelectorAll(".courseCredit");
+  let scores = document.querySelectorAll(".courseScore");
+
+  let totalPoints = 0;
+  let totalCredits = 0;
+  let courseDetails = [];
+
+  for(let i=0;i<names.length;i++){
+    let credit = parseFloat(credits[i].value);
+    let score = parseFloat(scores[i].value);
+    let name = names[i].value;
+
+    if(isNaN(credit) || isNaN(score) || !name) continue;
+
+    let point = getPoint(score);
+    totalPoints += point * credit;
+    totalCredits += credit;
+
+    courseDetails.push({
+      name:name,
+      credit:credit,
+      score:score,
+      point:point,
+      grade:getGrade(score)
+    });
+  }
+
+  if(totalCredits===0){
+    document.getElementById("result").innerText="Enter valid courses!";
+    return;
+  }
+
+  let gpa = (totalPoints/totalCredits).toFixed(2);
+  document.getElementById("result").innerHTML = `
+  <b>GPA:</b> ${gpa}<br>
+  <b>Grades per course:</b><br>
+  ${courseDetails.map(c=>`${c.name}: ${c.grade} (${c.score})`).join('<br>')}
+  `;
+
+  // Save semester
+  let semesterName = prompt("Enter semester name (e.g Semester 1)");
+  if(!semesterName) semesterName="Semester " + (new Date().getTime());
+  let semesters = JSON.parse(localStorage.getItem("semesters")||"[]");
+  semesters.push({name:semesterName,gpa:gpa,courses:courseDetails});
+  localStorage.setItem("semesters",JSON.stringify(semesters));
+  loadSemesters();
+}
+
+// Load saved semesters
+function loadSemesters(){
+  let container = document.getElementById("semesterList");
+  container.innerHTML="";
+  let semesters = JSON.parse(localStorage.getItem("semesters")||"[]");
+
+  semesters.forEach((s,index)=>{
+    let div = document.createElement("div");
+    div.className="semester-item";
+    div.innerHTML=`
+      <span>${s.name} - GPA: ${s.gpa}</span>
+      <button class="delete-btn" onclick="deleteSemester(${index})">Delete</button>
+    `;
+    div.onclick=function(){showSemesterDetails(index)};
+    container.appendChild(div);
+  });
+}
+function downloadGPA(){
+  const { jsPDF } = window.jspdf;
+  let doc = new jsPDF();
+
+  let semesters = JSON.parse(localStorage.getItem("semesters")||"[]");
+  if(semesters.length === 0){
+    alert("No semesters saved yet!");
+    return;
+  }
+
+  let y = 10;
+  doc.setFontSize(18);
+  doc.text("GPA Report", 105, y, {align:"center"});
+  y += 10;
+
+  semesters.forEach(s=>{
+    doc.setFontSize(14);
+    doc.text(`${s.name} - GPA: ${s.gpa}`, 10, y);
+    y += 6;
+    s.courses.forEach(c=>{
+      doc.setFontSize(12);
+      doc.text(`- ${c.name}: ${c.grade} (${c.score})`, 12, y);
+      y += 6;
+    });
+    y += 4; // space between semesters
+  });
+
+  doc.save("GPA_Report.pdf");
+}
+
+// Show semester details
+function showSemesterDetails(index){
+  let semesters = JSON.parse(localStorage.getItem("semesters")||"[]");
+  let s = semesters[index];
+  document.getElementById("result").innerHTML=`
+    <b>${s.name}</b> - GPA: ${s.gpa}<br>
+    <b>Courses:</b><br>
+    ${s.courses.map(c=>`${c.name}: ${c.grade} (${c.score})`).join('<br>')}
+  `;
+}
+
+// Delete semester
+function deleteSemester(index){
+  let semesters = JSON.parse(localStorage.getItem("semesters")||"[]");
+  semesters.splice(index,1);
+  localStorage.setItem("semesters",JSON.stringify(semesters));
+  loadSemesters();
+}
+
+// Initial load
+loadSemesters();
+</script>
+
+</body>
+</html>
